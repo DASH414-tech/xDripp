@@ -1,6 +1,5 @@
 package com.eveningoutpost.dexdrip.wearintegration;
 
-import android.os.AsyncTask;
 import android.util.Log;
 
 import com.eveningoutpost.dexdrip.Home;
@@ -21,7 +20,7 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Created by Emma Black on 12/26/14.
  */
-class SendToDataLayerThread extends AsyncTask<DataMap,Void,Void> {
+class SendToDataLayerThread implements Runnable {
     private GoogleApiClient googleApiClient;
     private static int concurrency = 0;
     private static int state = 0;
@@ -30,39 +29,35 @@ class SendToDataLayerThread extends AsyncTask<DataMap,Void,Void> {
     private static long lastlock = 0;
     private static final boolean testlockup = false; // always false in production
     String path;
+    private final DataMap[] dataMaps;
 
-    SendToDataLayerThread(String path, GoogleApiClient pGoogleApiClient) {
+    SendToDataLayerThread(String path, GoogleApiClient pGoogleApiClient, DataMap... dataMaps) {
         this.path = path;
         googleApiClient = pGoogleApiClient;
+        this.dataMaps = dataMaps;
     }
 
     @Override
-    protected void onPreExecute()
-    {
+    public void run() {
         concurrency++;
         if ((concurrency > 12) || ((concurrency > 3 && (lastlock != 0) && (JoH.tsl() - lastlock) > 300000))) {//KS increase from 8 to 12
             // error if 9 concurrent threads or lock held for >5 minutes with concurrency of 4
-            final String err = "Wear Integration deadlock detected!! "+((lastlock !=0) ? "locked" : "")+" state:"+state+" @"+ JoH.hourMinuteString();
+            final String err = "Wear Integration deadlock detected!! " + ((lastlock != 0) ? "locked" : "") + " state:" + state + " @" + JoH.hourMinuteString();
             Home.toaststaticnext(err);
-            UserError.Log.e(TAG,err);
+            UserError.Log.e(TAG, err);
         }
-        if (concurrency<0) Home.toaststaticnext("Wear Integration impossible concurrency!!");
+        if (concurrency < 0) Home.toaststaticnext("Wear Integration impossible concurrency!!");
         UserError.Log.d(TAG, "SendDataToLayerThread pre-execute concurrency: " + concurrency);
-    }
-
-    @Override
-    protected Void doInBackground(DataMap... params) {
         if (testlockup) {
             try {
-                UserError.Log.e(TAG,"WARNING RUNNING TEST LOCK UP CODE - NEVER FOR PRODUCTION");
+                UserError.Log.e(TAG, "WARNING RUNNING TEST LOCK UP CODE - NEVER FOR PRODUCTION");
                 Thread.sleep(1000000); // DEEEBBUUGGGG
             } catch (Exception e) {
             }
         }
-        sendToWear(params);
+        sendToWear(dataMaps);
         concurrency--;
         UserError.Log.d(TAG, "SendDataToLayerThread post-execute concurrency: " + concurrency);
-        return null;
     }
 
     // Debug function to expose where it might be locking up

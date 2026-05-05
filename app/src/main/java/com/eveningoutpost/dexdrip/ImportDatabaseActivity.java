@@ -9,7 +9,6 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
-import android.os.AsyncTask;
 import android.os.Bundle;
 import android.os.Handler;
 import androidx.annotation.NonNull;
@@ -235,7 +234,7 @@ public class ImportDatabaseActivity extends ListActivityWithMenu {
         dialog.setMessage("Step 1: checking prerequisites");
         dialog.setCancelable(false);
         LoadTask lt = new LoadTask(dialog, the_file);
-        lt.execute();
+        xdrip.executor.execute(lt);
     }
 
     protected void postImportDB(String result) {
@@ -263,19 +262,23 @@ public class ImportDatabaseActivity extends ListActivityWithMenu {
         finish();
     }
 
-    private class LoadTask extends AsyncTask<Void, Void, String> {
+    private class LoadTask implements Runnable {
 
         private final AlertDialog statusDialog;
         private File dbFile;
 
         LoadTask(AlertDialog statusDialog, File dbFile) {
-            super();
             this.statusDialog = statusDialog;
             this.dbFile = dbFile;
         }
 
+        @Override
+        public void run() {
+            final String result = doInBackground();
+            mHandler.post(() -> postImportDB(result));
+        }
 
-        protected String doInBackground(Void... args) {
+        private String doInBackground() {
             //Check if db has the correct version:
             File delete_file = null;
             try {
@@ -359,11 +362,5 @@ public class ImportDatabaseActivity extends ListActivityWithMenu {
             return result;
         }
 
-        @Override
-        protected void onPostExecute(String result) {
-            super.onPostExecute(result);
-            postImportDB(result);
-
-        }
     }
 }

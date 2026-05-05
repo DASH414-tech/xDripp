@@ -5,7 +5,6 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.AsyncTask;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -179,15 +178,13 @@ public class WifiCollectionService extends Service {
     }
 
     private void runWixelReader() {
-        // Theoretically can create more than one task. Should not be a problem since android runs them
-        // on the same thread.
-        AsyncTask<String, Void, Void> task;
-        if(DexCollectionType.hasLibre()) {
+        final Runnable task;
+        if (DexCollectionType.hasLibre()) {
             task = new LibreWifiReader(getApplicationContext());
         } else {
             task = new WixelReader(getApplicationContext());
         }
-        task.executeOnExecutor(xdrip.executor);
+        xdrip.executor.execute(task);
     }
 
     // data for NanoStatus

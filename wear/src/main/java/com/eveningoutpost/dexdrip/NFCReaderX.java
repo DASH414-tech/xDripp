@@ -13,7 +13,6 @@ import android.nfc.NfcAdapter;
 import android.nfc.NfcManager;
 import android.nfc.Tag;
 import android.nfc.tech.NfcV;
-import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -242,7 +241,7 @@ public class NFCReaderX {
                     }
                     if (d)
                         Log.d(TAG, "NFC tag discovered - going to read data");
-                    new NfcVReaderTask(context).executeOnExecutor(xdrip.executor, tag);
+                    xdrip.executor.execute(new NfcVReaderTask(context, tag));
                 } else {
                     if (JoH.tsl() - last_tag_discovered > 5000) {
                         vibrate(context, 4);
@@ -360,7 +359,7 @@ if (Pref.getBooleanDefaultFalse("external_blukon_algorithm")) {
         return true; // Checksum tests have passed.
     }
 
-    private static class NfcVReaderTask extends AsyncTask<Tag, Void, Tag> {
+    private static class NfcVReaderTask implements Runnable {
 
         static ENABLE_BLUETOOTH_SET readEnableBluetoothAllowed(Context context) {
             SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
@@ -400,19 +399,26 @@ if (Pref.getBooleanDefaultFalse("external_blukon_algorithm")) {
 
         Activity context;
         boolean succeeded = false;
+        private final Tag inputTag;
 
-        public NfcVReaderTask(Activity context) {
+        public NfcVReaderTask(Activity context, Tag tag) {
             this.context = context;
+            this.inputTag = tag;
             last_read_succeeded = false;
             JoH.ratelimit("nfc-debounce", 1); // ping the timer
+        }
+
+        @Override
+        public void run() {
+            final Tag result = doInBackground(inputTag);
+            new Handler(android.os.Looper.getMainLooper()).post(() -> onPostExecute(result));
         }
 
         private byte[] data = new byte[360];
         private byte[] patchInfo = null;
 
 
-        @Override
-        protected void onPostExecute(Tag tag) {
+        private void onPostExecute(Tag tag) {
         	Log.d(TAG, "onPostExecute called");
             try {
                 if (tag == null) return;
@@ -540,13 +546,12 @@ if (Pref.getBooleanDefaultFalse("external_blukon_algorithm")) {
             }
         }
 
-        @Override
-        protected Tag doInBackground(Tag... params) {
+        private Tag doInBackground(Tag inputParam) {
             if (!NFCReaderX.useNFC()) return null;
             if (read_lock.tryLock()) {
 
                 try {
-                    Tag tag = params[0];
+                    Tag tag = inputParam;
                     // try {
                     //     Thread.sleep(50);
                     //  } catch (InterruptedException e) {

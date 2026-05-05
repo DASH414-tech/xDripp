@@ -12,7 +12,6 @@ import android.content.Intent;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
 import android.os.PowerManager;
 import android.util.Base64;
 
@@ -478,18 +477,7 @@ public class GcmListenerSvc extends JamListenerSvc {
                     if (Pref.getString("dex_collection_method", "").equals("Follower")) {
                         Log.i(TAG, "Processing backfill location packet as we are a follower");
                         staticKey = CipherUtils.hexToBytes(bfb[1]);
-                        final Handler mainHandler = new Handler(getMainLooper());
-                        final Runnable myRunnable = new Runnable() {
-                            @Override
-                            public void run() {
-                                try {
-                                    new WebAppHelper(new GcmListenerSvc.ServiceCallback()).executeOnExecutor(xdrip.executor, getString(R.string.wserviceurl) + "/joh-getsw/" + bfb[0]);
-                                } catch (Exception e) {
-                                    Log.e(TAG, "Exception processing run on ui thread: " + e);
-                                }
-                            }
-                        };
-                        mainHandler.post(myRunnable);
+                        xdrip.executor.execute(new WebAppHelper(new GcmListenerSvc.ServiceCallback(), getString(R.string.wserviceurl) + "/joh-getsw/" + bfb[0]));
                     } else {
                         Log.i(TAG, "Ignoring backfill location packet as we are not follower");
                     }

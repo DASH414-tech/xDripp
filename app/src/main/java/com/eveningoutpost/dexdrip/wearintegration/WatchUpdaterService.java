@@ -6,7 +6,6 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.AsyncTask;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.preference.PreferenceManager;
@@ -1115,13 +1114,13 @@ public class WatchUpdaterService extends WearableListenerService implements
     public void onCapabilityChanged(CapabilityInfo capabilityInfo) {
         updateWearSyncBgsCapability(capabilityInfo);
         Log.d(TAG, "onConnected onCapabilityChanged mWearNodeID:" + mWearNodeId);
-        new CheckWearableConnected().execute();
+        xdrip.executor.execute(new CheckWearableConnected());
     }
 
-    private class CheckWearableConnected extends AsyncTask<Void, Void, Void> {
+    private class CheckWearableConnected implements Runnable {
 
         @Override
-        protected Void doInBackground(Void... voids) {
+        public void run() {
             if (googleApiClient.isConnected()) {
                 if (System.currentTimeMillis() - lastRequest > 20 * 1000) { // enforce 20-second debounce period
                     lastRequest = System.currentTimeMillis();
@@ -1195,7 +1194,6 @@ public class WatchUpdaterService extends WearableListenerService implements
                 Log.d(TAG, "Not connected for sending");
                 googleApiClient.connect();
             }
-            return null;
         }
     }
 
@@ -1572,7 +1570,7 @@ public class WatchUpdaterService extends WearableListenerService implements
     private void sendG5QueueData(String queueData) {
         if ((wear_integration) && (queueData != null)) {
             forceGoogleApiConnect();
-            new SendToDataLayerThread(WEARABLE_G5_QUEUE_PATH, googleApiClient).executeOnExecutor(xdrip.executor, dataMap("queueData", queueData));
+            xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_G5_QUEUE_PATH, googleApiClient, dataMap("queueData", queueData)));
         }
     }
 
@@ -1582,7 +1580,7 @@ public class WatchUpdaterService extends WearableListenerService implements
             forceGoogleApiConnect();
             if (wear_integration) {
                 final int battery = PowerStateReceiver.getBatteryLevel(getApplicationContext());
-                new SendToDataLayerThread(WEARABLE_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, dataMap(bg, mPrefs, new BgGraphBuilder(getApplicationContext()), battery));
+                xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_DATA_PATH, googleApiClient, dataMap(bg, mPrefs, new BgGraphBuilder(getApplicationContext()), battery)));
             }
         }
     }
@@ -1609,7 +1607,7 @@ public class WatchUpdaterService extends WearableListenerService implements
                     entries.putString("extra_status_line", StatusLine.extraStatusLine());
                 }
 
-                new SendToDataLayerThread(WEARABLE_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, entries);
+                xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_DATA_PATH, googleApiClient, entries));
             }
         }
     }
@@ -1868,7 +1866,7 @@ public class WatchUpdaterService extends WearableListenerService implements
             dataMap.putString(str, PersistentStore.getString(str));
         }
 
-        new SendToDataLayerThread(WEARABLE_PREF_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, dataMap);
+        xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_PREF_DATA_PATH, googleApiClient, dataMap));
     }
 
     private boolean sendSensorData() {//KS
@@ -1894,7 +1892,7 @@ public class WatchUpdaterService extends WearableListenerService implements
                         dataMap.putInt("latest_battery_level", sensor.latest_battery_level);
                         dataMap.putString("sensor_location", sensor.sensor_location);
 
-                        new SendToDataLayerThread(WEARABLE_SENSOR_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, dataMap);
+                        xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_SENSOR_DATA_PATH, googleApiClient, dataMap));
                         return true;
                     }
                 } else
@@ -1925,7 +1923,7 @@ public class WatchUpdaterService extends WearableListenerService implements
                     dataMap.putString("address", btDevice.address);
                     dataMap.putBoolean("connected", btDevice.connected);
 
-                    new SendToDataLayerThread(WEARABLE_ACTIVEBTDEVICE_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, dataMap);
+                    xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_ACTIVEBTDEVICE_DATA_PATH, googleApiClient, dataMap));
                 }
             }
         } else {
@@ -1949,7 +1947,7 @@ public class WatchUpdaterService extends WearableListenerService implements
                     }
                     entries.putLong("time", new Date().getTime()); // MOST IMPORTANT LINE FOR TIMESTAMP
                     entries.putDataMapArrayList("entries", dataMaps);
-                    new SendToDataLayerThread(WEARABLE_ALERTTYPE_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, entries);
+                    xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_ALERTTYPE_DATA_PATH, googleApiClient, entries));
                 } else
                     Log.d(TAG, "sendAlertTypeData latest count = 0");
             }
@@ -1992,7 +1990,7 @@ public class WatchUpdaterService extends WearableListenerService implements
                 entries.putLong("time", new Date().getTime()); // MOST IMPORTANT LINE FOR TIMESTAMP
                 entries.putString("action", "delete");
                 entries.putStringArrayList("entries", (new ArrayList<String>(list)));
-                new SendToDataLayerThread(WEARABLE_TREATMENTS_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, entries);
+                xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_TREATMENTS_DATA_PATH, googleApiClient, entries));
             } else
                 Log.d(TAG, "sendWearTreatmentsDataDelete treatments count = 0");
         } else {
@@ -2037,7 +2035,7 @@ public class WatchUpdaterService extends WearableListenerService implements
                     entries.putLong("time", new Date().getTime()); // MOST IMPORTANT LINE FOR TIMESTAMP
                     entries.putString("action", "insert");
                     entries.putDataMapArrayList("entries", dataMaps);
-                    new SendToDataLayerThread(WEARABLE_TREATMENTS_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, entries);
+                    xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_TREATMENTS_DATA_PATH, googleApiClient, entries));
                 } else
                     Log.d(TAG, "sendWearTreatmentsData treatments count = 0");
             } else {
@@ -2093,7 +2091,7 @@ public class WatchUpdaterService extends WearableListenerService implements
                     Log.d(TAG, "sendWearBloodTestData entries=" + entries);
                     entries.putLong("time", new Date().getTime()); // MOST IMPORTANT LINE FOR TIMESTAMP
                     entries.putDataMapArrayList("entries", dataMaps);
-                    new SendToDataLayerThread(WEARABLE_BLOODTEST_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, entries);
+                    xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_BLOODTEST_DATA_PATH, googleApiClient, entries));
                 } else
                     Log.d(TAG, "sendWearBloodTestData BloodTest count = 0");
             } else {
@@ -2162,7 +2160,7 @@ public class WatchUpdaterService extends WearableListenerService implements
                     }
                     entries.putLong("time", new Date().getTime()); // MOST IMPORTANT LINE FOR TIMESTAMP
                     entries.putDataMapArrayList("entries", dataMaps);
-                    new SendToDataLayerThread(WEARABLE_CALIBRATION_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, entries);
+                    xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_CALIBRATION_DATA_PATH, googleApiClient, entries));
                 } else
                     Log.d(TAG, "sendWearCalibrationData latest count = 0");
             } else {
@@ -2238,7 +2236,7 @@ public class WatchUpdaterService extends WearableListenerService implements
                     entries.putLong("time", new Date().getTime()); // MOST IMPORTANT LINE FOR TIMESTAMP
                     entries.putInt("battery", battery);
                     entries.putDataMapArrayList("entries", dataMaps);
-                    new SendToDataLayerThread(WEARABLE_BG_DATA_PATH, googleApiClient).executeOnExecutor(xdrip.executor, entries);
+                    xdrip.executor.execute(new SendToDataLayerThread(WEARABLE_BG_DATA_PATH, googleApiClient, entries));
                 } else
                     Log.d(TAG, "sendWearBgData lastest count = 0");
             } else {

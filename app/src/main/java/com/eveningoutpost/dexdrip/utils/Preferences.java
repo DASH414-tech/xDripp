@@ -295,7 +295,7 @@ public class Preferences extends BasePreferenceActivity implements SearchPrefere
                             && prefsmap.containsKey(getString(R.string.wizard_uuid))) {
                         staticKey = CipherUtils.hexToBytes(prefsmap.get(getString(R.string.wizard_key)));
 
-                        new WebAppHelper(new ServiceCallback()).executeOnExecutor(xdrip.executor, getString(R.string.wserviceurl) + "/joh-getsw/" + prefsmap.get(getString(R.string.wizard_uuid)));
+                        xdrip.executor.execute(new WebAppHelper(new ServiceCallback(), getString(R.string.wserviceurl) + "/joh-getsw/" + prefsmap.get(getString(R.string.wizard_uuid))));
                     } else {
                         Log.d(TAG, "Incorrectly formatted wizard pref");
                     }

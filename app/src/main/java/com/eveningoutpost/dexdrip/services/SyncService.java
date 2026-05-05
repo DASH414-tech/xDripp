@@ -37,8 +37,7 @@ public class SyncService extends IntentService {
     }
 
     private void synctoCloudDatabases() {
-        final UploaderTask task = new UploaderTask();
-        task.executeOnExecutor(xdrip.executor);
+        xdrip.executor.execute(new UploaderTask());
     }
 
     public static void startSyncService(long delay) {

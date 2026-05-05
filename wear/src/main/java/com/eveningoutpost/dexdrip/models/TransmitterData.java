@@ -1,6 +1,5 @@
 package com.eveningoutpost.dexdrip.models;
 
-import android.os.AsyncTask;
 import android.provider.BaseColumns;
 
 import com.eveningoutpost.dexdrip.GcmActivity;
@@ -13,6 +12,7 @@ import com.activeandroid.annotation.Table;
 import com.activeandroid.query.Select;
 import com.eveningoutpost.dexdrip.utilitymodels.Constants;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
+import com.eveningoutpost.dexdrip.xdrip;
 import com.eveningoutpost.dexdrip.utils.CheckBridgeBattery;
 import com.eveningoutpost.dexdrip.utils.DexCollectionType;
 import com.google.gson.Gson;
@@ -255,7 +255,11 @@ public class TransmitterData extends Model {
                 .orderBy("timestamp desc")
                 .execute();
         if (transmitterData != null) Log.d(TAG, "cleanup TransmitterData size=" + transmitterData.size());
-        new Cleanup().execute(transmitterData);
+        final List<TransmitterData> toDelete = transmitterData;
+        xdrip.executor.execute(() -> {
+            try { for (TransmitterData item : toDelete) item.delete(); }
+            catch (Exception e) { android.util.Log.e(TAG, "Got exception in cleanup: " + e); }
+        });
 
     }
 
@@ -280,21 +284,6 @@ public class TransmitterData extends Model {
 
         return gson.toJson(this);
     }
-
-    private static class Cleanup extends AsyncTask<List<TransmitterData>, Integer, Boolean> {
-        @Override
-        protected Boolean doInBackground(List<TransmitterData>... errors) {
-            try {
-                for(TransmitterData transmitterData : errors[0]) {
-                    transmitterData.delete();
-                }
-                return true;
-            } catch(Exception e) {
-                return false;
-            }
-        }
-    }
-
 
     public static void updateTransmitterBatteryFromSync(final int battery_level) {
         try {

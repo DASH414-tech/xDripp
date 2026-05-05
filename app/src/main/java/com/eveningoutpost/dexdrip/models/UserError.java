@@ -1,6 +1,5 @@
 package com.eveningoutpost.dexdrip.models;
 
-import android.os.AsyncTask;
 import android.provider.BaseColumns;
 
 import com.activeandroid.Cache;
@@ -10,6 +9,7 @@ import com.activeandroid.annotation.Table;
 import com.activeandroid.query.Delete;
 import com.activeandroid.query.Select;
 import com.eveningoutpost.dexdrip.receiver.InfoContentProvider;
+import com.eveningoutpost.dexdrip.xdrip;
 import com.eveningoutpost.dexdrip.utilitymodels.Constants;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.google.gson.annotations.Expose;
@@ -112,7 +112,14 @@ public class UserError extends Model {
 
 
     public static void cleanup() {
-        new Cleanup().execute(deletable());
+        final List<UserError> toDelete = deletable();
+        xdrip.executor.execute(() -> {
+            try {
+                for (UserError item : toDelete) item.delete();
+            } catch (Exception e) {
+                Log.e(TAG, "Got exception in cleanup: " + e);
+            }
+        });
     }
 
     // used in unit testing
@@ -123,7 +130,14 @@ public class UserError extends Model {
                 .orderBy("timestamp desc")
                 .execute();
         if (userErrors != null) Log.d(TAG, "cleanup UserError size=" + userErrors.size());
-        new Cleanup().execute(userErrors);
+        final List<UserError> toDelete = userErrors;
+        xdrip.executor.execute(() -> {
+            try {
+                for (UserError item : toDelete) item.delete();
+            } catch (Exception e) {
+                Log.e(TAG, "Got exception in cleanup: " + e);
+            }
+        });
     }
 
     public static void cleanupByTimeAndClause(final long timestamp, final String clause) {
@@ -256,21 +270,6 @@ public class UserError extends Model {
         } catch (Exception e) {
             Log.e(TAG, "getForTimestamp() Got exception on Select : " + e.toString());
             return null;
-        }
-    }
-
-    private static class Cleanup extends AsyncTask<List<UserError>, Integer, Boolean> {
-        @Override
-        protected Boolean doInBackground(List<UserError>... errors) {
-            try {
-                for (UserError userError : errors[0]) {
-                    userError.delete();
-                    //userError.save();
-                }
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
         }
     }
 

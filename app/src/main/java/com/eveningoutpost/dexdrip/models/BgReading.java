@@ -9,7 +9,6 @@ import static com.eveningoutpost.dexdrip.calibrations.PluggableCalibration.newCl
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.AsyncTask;
 import android.os.PowerManager;
 import android.preference.PreferenceManager;
 import android.provider.BaseColumns;
@@ -1695,26 +1694,19 @@ public class BgReading extends Model implements ShareUploadableBg {
                     .orderBy("timestamp desc")
                     .execute();
             if (data != null) Log.d(TAG, "cleanup BgReading size=" + data.size());
-            new Cleanup().execute(data);
+            final List<BgReading> toDelete = data;
+            xdrip.executor.execute(() -> {
+                try {
+                    for (BgReading item : toDelete) item.delete();
+                } catch (Exception e) {
+                    Log.e(TAG, "Got exception in cleanup: " + e);
+                }
+            });
         } catch (Exception e) {
             Log.e(TAG, "Got exception running cleanup " + e.toString());
         }
     }
 
-    // used in wear
-    private static class Cleanup extends AsyncTask<List<BgReading>, Integer, Boolean> {
-        @Override
-        protected Boolean doInBackground(List<BgReading>... errors) {
-            try {
-                for(BgReading data : errors[0]) {
-                    data.delete();
-                }
-                return true;
-            } catch(Exception e) {
-                return false;
-            }
-        }
-    }
 
 
     //*******INSTANCE METHODS***********//

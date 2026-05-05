@@ -10,7 +10,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
-import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -333,7 +332,7 @@ public class UpdateActivity extends BaseAppCompatActivity {
                                 mScrollView.fullScroll(ScrollView.FOCUS_DOWN);
                             }
                         });
-                        new AsyncDownloader().executeOnExecutor(xdrip.executor);
+                        xdrip.executor.execute(new AsyncDownloader());
 
                     }
                 } else {
@@ -358,7 +357,7 @@ public class UpdateActivity extends BaseAppCompatActivity {
     }
 
     // TODO WebAppHelper could/should implement these features too or we could use the download manager
-    private class AsyncDownloader extends AsyncTask<Void, Long, Boolean> {
+    private class AsyncDownloader implements Runnable {
         private final String URL = DOWNLOAD_URL + "&rr=" + JoH.tsl();
 
         private final OkHttpClient client = OkHttpWrapper.getClient().newBuilder()
@@ -371,7 +370,12 @@ public class UpdateActivity extends BaseAppCompatActivity {
         private String filename;
 
         @Override
-        protected Boolean doInBackground(Void... params) {
+        public void run() {
+            final Boolean result = doDownload();
+            runOnUiThread(() -> onPostExecute(result));
+        }
+
+        private Boolean doDownload() {
 
             final Request request = new Request.Builder()
                     .header("User-Agent", "Mozilla/5.0 (jamorham)")
@@ -428,7 +432,8 @@ public class UpdateActivity extends BaseAppCompatActivity {
                         long target = response.body().contentLength();
                         if (target == -1)
                             target = FILE_SIZE; // get this from update server alternately
-                        publishProgress(0L, target);
+                        final long finalTarget = target;
+                        runOnUiThread(() -> onProgressUpdate(0L, finalTarget));
                         while (true) {
 
                             int last_read = (digestInputStream != null) ? digestInputStream.read(buff) : inputStream.read(buff);
@@ -437,8 +442,9 @@ public class UpdateActivity extends BaseAppCompatActivity {
                             }
                             outputStream.write(buff, 0, last_read);
                             downloaded += last_read;
-                            publishProgress(downloaded, target);
-                            if (isCancelled() || !downloading) {
+                            final long finalDownloaded = downloaded;
+                            runOnUiThread(() -> onProgressUpdate(finalDownloaded, finalTarget));
+                            if (!downloading) {
                                 return false;
                             }
                         }
@@ -476,24 +482,22 @@ public class UpdateActivity extends BaseAppCompatActivity {
             }
         }
 
-        @Override
-        protected void onProgressUpdate(Long... values) {
+        private void onProgressUpdate(long downloaded, long target) {
             progressText.setVisibility(View.VISIBLE);
             progressBar.setVisibility(View.VISIBLE);
-            progressBar.setMax(values[1].intValue());
-            progressBar.setProgress(values[0].intValue());
+            progressBar.setMax((int) target);
+            progressBar.setProgress((int) downloaded);
 
-            long kbprogress = values[0] / 1024;
-            long kbmax = values[1] / 1024;
-            if (values[1] > 0) {
+            long kbprogress = downloaded / 1024;
+            long kbmax = target / 1024;
+            if (target > 0) {
                 progressText.setText(String.format("%d / %d KB", kbprogress, kbmax));
             } else {
                 progressText.setText(String.format("%d KB", kbprogress));
             }
         }
 
-        @Override
-        protected void onPostExecute(Boolean result) {
+        private void onPostExecute(Boolean result) {
             progressText.setText(result ? "Downloaded" : "Failed");
             downloading = false;
             if (result) {

@@ -1,6 +1,7 @@
 package com.eveningoutpost.dexdrip.utils;
 
-import android.os.AsyncTask;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import com.eveningoutpost.dexdrip.utilitymodels.OkHttpWrapper;
@@ -15,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Created by jamorham on 29/01/2016.
  */
-public class WebAppHelper extends AsyncTask<String, Integer, Integer> {
+public class WebAppHelper implements Runnable {
 
     // TODO probably migrate uploader here as well
 
@@ -24,25 +25,22 @@ public class WebAppHelper extends AsyncTask<String, Integer, Integer> {
             .writeTimeout(30, TimeUnit.SECONDS)
             .build();
     private final Preferences.OnServiceTaskCompleted listener;
+    private final String url;
     private byte[] body = new byte[0];
 
-    public WebAppHelper(Preferences.OnServiceTaskCompleted listener) {
+    public WebAppHelper(Preferences.OnServiceTaskCompleted listener, String url) {
         this.listener = listener;
-    }
-
-    protected void onPostExecute(Integer result) {
-        Log.d(TAG, "OnPostExecute: body: " + result);
-        if (listener != null) listener.onTaskCompleted(this.body);
+        this.url = url;
     }
 
     @Override
-    protected Integer doInBackground(String... url) {
+    public void run() {
         try {
-            Log.d(TAG, "Processing URL: " + url[0]);
+            Log.d(TAG, "Processing URL: " + url);
             Request request = new Request.Builder()
                     .header("User-Agent", "Mozilla/5.0 (jamorham)")
                     .header("Connection", "close")
-                    .url(url[0])
+                    .url(url)
                     .build();
 
             final Response response = client.newCall(request).execute();
@@ -51,6 +49,11 @@ public class WebAppHelper extends AsyncTask<String, Integer, Integer> {
         } catch (Exception e) {
             Log.d(TAG, "Exception in background task: " + e.toString());
         }
-        return body.length;
+        final int bodyLength = body.length;
+        Log.d(TAG, "OnPostExecute: body: " + bodyLength);
+        if (listener != null) {
+            final byte[] resultBody = body;
+            new Handler(Looper.getMainLooper()).post(() -> listener.onTaskCompleted(resultBody));
+        }
     }
 }

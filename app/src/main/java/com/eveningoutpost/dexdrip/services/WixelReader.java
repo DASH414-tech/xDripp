@@ -1,7 +1,6 @@
 package com.eveningoutpost.dexdrip.services;
 
 import android.content.Context;
-import android.os.AsyncTask;
 import android.os.PowerManager;
 
 import com.eveningoutpost.dexdrip.GcmActivity;
@@ -46,7 +45,7 @@ import java.util.concurrent.TimeUnit;
 // Important note, this class is based on the fact that android will always run it one thread, which means it does not
 // need synchronization
 
-public class WixelReader extends AsyncTask<String, Void, Void> {
+public class WixelReader implements Runnable {
 
     private final static String TAG = WixelReader.class.getSimpleName();
 
@@ -502,16 +501,14 @@ public class WixelReader extends AsyncTask<String, Void, Void> {
         }
     }
 
-    public Void doInBackground(String... urls) {
+    @Override
+    public void run() {
         final PowerManager.WakeLock wl = JoH.getWakeLock("WifiReader", 120000);
         try {
-            //getwakelock();
             readData();
         } finally {
             JoH.releaseWakeLock(wl);
-           // Log.d(TAG, "wakelock released " + lockCounter);
         }
-        return null;
     }
 
 

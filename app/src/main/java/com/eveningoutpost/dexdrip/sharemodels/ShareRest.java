@@ -2,7 +2,6 @@ package com.eveningoutpost.dexdrip.sharemodels;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.AsyncTask;
 import android.preference.PreferenceManager;
 import android.util.Log;
 
@@ -20,6 +19,7 @@ import java.io.IOException;
 import java.security.cert.CertificateException;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
@@ -179,46 +179,44 @@ public class ShareRest {
         }
     }
 
-    private String getSessionId() {
-        AsyncTask<String, Void, String> task = new AsyncTask<String, Void, String>() {
+    private String refreshAuthenticationParams() throws IOException {
+        sessionId = dexcomShareApi.getSessionId(new ShareAuthenticationBody(password, username).toMap()).execute().body();
+        dexcomShareApi.authenticatePublisherAccount(sessionId, serialNumber, new ShareAuthenticationBody(password, username).toMap()).execute().body();
+        dexcomShareApi.StartRemoteMonitoringSession(sessionId, serialNumber).execute();
+        String assignment = dexcomShareApi.checkMonitorAssignment(sessionId, serialNumber).execute().body();
+        if ((assignment != null) && (!assignment.equals("AssignedToYou"))) {
+            dexcomShareApi.updateMonitorAssignment(sessionId, serialNumber).execute();
+        }
+        return sessionId;
+    }
 
-            @Override
-            protected String doInBackground(String... params) {
+    private String getSessionId() {
+        if (sessionId == null || sessionId.equals("")) {
+            final String currentSessionId = sessionId;
+            final FutureTask<String> futureTask = new FutureTask<>(() -> {
                 try {
                     Boolean isActive = null;
-                    if (params[0] != null)
-                        isActive = dexcomShareApi.checkSessionActive(params[0]).execute().body();
+                    if (currentSessionId != null)
+                        isActive = dexcomShareApi.checkSessionActive(currentSessionId).execute().body();
                     if (isActive == null || !isActive) {
-                        return updateAuthenticationParams();
-                    } else
-                        return params[0];
+                        return refreshAuthenticationParams();
+                    } else {
+                        return currentSessionId;
+                    }
                 } catch (IOException e) {
                     return null;
                 } catch (RuntimeException e) {
-                    UserError.Log.wtf(TAG, "Painful exception processing response in updateAuthenticationParams " + e);
+                    UserError.Log.wtf(TAG, "Painful exception processing response in refreshAuthenticationParams " + e);
                     return null;
                 }
-            }
-
-            private String updateAuthenticationParams() throws IOException {
-                sessionId = dexcomShareApi.getSessionId(new ShareAuthenticationBody(password, username).toMap()).execute().body();
-                dexcomShareApi.authenticatePublisherAccount(sessionId, serialNumber, new ShareAuthenticationBody(password, username).toMap()).execute().body();
-                dexcomShareApi.StartRemoteMonitoringSession(sessionId, serialNumber).execute();
-                String assignment = dexcomShareApi.checkMonitorAssignment(sessionId, serialNumber).execute().body();
-                if ((assignment != null) && (!assignment.equals("AssignedToYou"))) {
-                    dexcomShareApi.updateMonitorAssignment(sessionId, serialNumber).execute();
-                }
-                return sessionId;
-            }
-
-        };
-
-        if (sessionId == null || sessionId.equals(""))
+            });
+            xdrip.executor.execute(futureTask);
             try {
-                sessionId = task.executeOnExecutor(xdrip.executor,sessionId).get();
+                sessionId = futureTask.get();
             } catch (InterruptedException | ExecutionException e) {
                 e.printStackTrace();
             }
+        }
         return sessionId;
     }
 

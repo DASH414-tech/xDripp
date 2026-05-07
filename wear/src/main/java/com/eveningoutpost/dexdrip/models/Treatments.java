@@ -5,7 +5,6 @@ package com.eveningoutpost.dexdrip.models;
  */
 
 import android.content.Context;
-import android.os.AsyncTask;
 import android.provider.BaseColumns;
 
 import com.activeandroid.Model;
@@ -338,7 +337,11 @@ public class Treatments extends Model {
                     .orderBy("systimestamp desc")
                     .execute();
             if (data != null) Log.d(TAG, "cleanup Treatments size=" + data.size());
-            new Cleanup().execute(data);
+            final List<Treatments> toDelete = data;
+            xdrip.executor.execute(() -> {
+                try { for (Treatments item : toDelete) item.delete(); }
+                catch (Exception e) { android.util.Log.e(TAG, "Got exception in cleanup: " + e); }
+            });
         } catch (Exception e) {
             Log.e(TAG, "Got exception running cleanup " + e.toString());
         }
@@ -352,23 +355,13 @@ public class Treatments extends Model {
                     .orderBy("systimestamp desc")
                     .execute();
             if (data != null) Log.d(TAG, "cleanup Treatments size=" + data.size());
-            new Cleanup().execute(data);
+            final List<Treatments> toDelete = data;
+            xdrip.executor.execute(() -> {
+                try { for (Treatments item : toDelete) item.delete(); }
+                catch (Exception e) { android.util.Log.e(TAG, "Got exception in cleanup: " + e); }
+            });
         } catch (Exception e) {
             Log.e(TAG, "Got exception running cleanup " + e.toString());
-        }
-    }
-
-    private static class Cleanup extends AsyncTask<List<Treatments>, Integer, Boolean> {
-        @Override
-        protected Boolean doInBackground(List<Treatments>... errors) {
-            try {
-                for(Treatments data : errors[0]) {
-                    data.delete();
-                }
-                return true;
-            } catch(Exception e) {
-                return false;
-            }
         }
     }
 

@@ -37,9 +37,10 @@ import android.graphics.Point;
 import android.graphics.Typeface;
 import android.media.AudioManager;
 import android.net.Uri;
-import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.preference.PreferenceManager;
 import android.provider.Settings;
@@ -3018,40 +3019,40 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
                 GcmActivity.requestPing();
             }
         }
-        final BgReading lastBgReading = BgReading.lastNoSenssor();
-        boolean predictive = PreferenceManager.getDefaultSharedPreferences(getApplicationContext()).getBoolean("predictive_bg", false);
-        if (isBTShare) {
-            predictive = false;
-        }
-        if (lastBgReading != null) {
+        final boolean predictive0 = PreferenceManager.getDefaultSharedPreferences(getApplicationContext()).getBoolean("predictive_bg", false) && !isBTShare;
+        xdrip.executor.execute(() -> {
+            final BgReading lastBgReading = BgReading.lastNoSenssor();
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (lastBgReading != null) {
+                    // detect broken data from G5 or other sources
+                    if ((lastBgReading.raw_data != 0) && (lastBgReading.raw_data * 2 == lastBgReading.filtered_data)) {
+                        if (JoH.ratelimit("g5-corrupt-data-warning", 1200)) {
+                            final String msg = getString(R.string.transmitter_maybe_dead) + lastBgReading.raw_data;
+                            toaststaticnext(msg);
+                        }
+                    }
 
-            // detect broken data from G5 or other sources
-            if ((lastBgReading.raw_data != 0) && (lastBgReading.raw_data * 2 == lastBgReading.filtered_data)) {
-                if (JoH.ratelimit("g5-corrupt-data-warning", 1200)) {
-                    final String msg = getString(R.string.transmitter_maybe_dead) + lastBgReading.raw_data;
-                    toaststaticnext(msg);
+                    if (!displayCurrentInfoFromReading(lastBgReading, predictive0)) {
+                        currentBgValueText.setText("");
+                        display_delta = "";
+                        if (itr != null) {
+                            itr.update(null); // hide graphical arrow
+                        }
+                    }
+                } else {
+                    currentBgValueText.setText(""); // clear value if no reading
+                    display_delta = "";
                 }
-            }
 
-            if (!displayCurrentInfoFromReading(lastBgReading, predictive)) {
-                currentBgValueText.setText("");
-                display_delta = "";
-                if (itr != null) {
-                    itr.update(null); // hide graphical arrow
+                if (Pref.getBoolean("extra_status_line", false)) {
+                    extraStatusLineText.setText(StatusLine.extraStatusLine());
+                    extraStatusLineText.setVisibility(View.VISIBLE);
+                } else {
+                    extraStatusLineText.setText("");
+                    extraStatusLineText.setVisibility(View.GONE);
                 }
-            }
-        } else {
-            currentBgValueText.setText(""); // clear value if no reading
-            display_delta = "";
-        }
-
-        if (Pref.getBoolean("extra_status_line", false)) {
-            extraStatusLineText.setText(StatusLine.extraStatusLine());
-            extraStatusLineText.setVisibility(View.VISIBLE);
-        } else {
-            extraStatusLineText.setText("");
-            extraStatusLineText.setVisibility(View.GONE);
-        }
+            });
+        });
     }
 
     // TODO consider moving this out of Home
@@ -3389,42 +3390,27 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
     }
 
     public void exportDatabase(MenuItem myitem) {
-        new AsyncTask<Void, Void, String>() {
-            @Override
-            protected String doInBackground(Void... params) {
-                int permissionCheck = ContextCompat.checkSelfPermission(Home.this,
-                        Manifest.permission.READ_EXTERNAL_STORAGE);
-                if (permissionCheck != PackageManager.PERMISSION_GRANTED) {
-                    ActivityCompat.requestPermissions(Home.this,
-                            new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
-                            0);
-                    return null;
-                } else {
-                    return DatabaseUtil.saveSql(getBaseContext());
-                }
-
+        xdrip.executor.execute(() -> {
+            int permissionCheck = ContextCompat.checkSelfPermission(Home.this,
+                    Manifest.permission.READ_EXTERNAL_STORAGE);
+            final String filename;
+            if (permissionCheck != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(Home.this,
+                        new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
+                        0);
+                filename = null;
+            } else {
+                filename = DatabaseUtil.saveSql(getBaseContext());
             }
-
-            @Override
-            protected void onPostExecute(String filename) {
-                super.onPostExecute(filename);
+            new Handler(Looper.getMainLooper()).post(() -> {
                 if (filename != null) {
-
                     snackBar(R.string.share, getString(R.string.exported_to) + filename, makeSnackBarUriLauncher(Uri.fromFile(new File(filename)), getString(R.string.share_database)), Home.this);
                     startActivity(new Intent(xdrip.getAppContext(), SdcardImportExport.class).putExtra("backup", "now").setFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                    /*    SnackbarManager.show(
-                                Snackbar.with(Home.this)
-                                        .type(SnackbarType.MULTI_LINE)
-                                        .duration(4000)
-                                        .text(getString(R.string.exported_to) + filename) // text to display
-                                        .actionLabel("Share") // action button label
-                                        .actionListener(new SnackbarUriListener(Uri.fromFile(new File(filename)))),
-                                Home.this);*/
                 } else {
                     Toast.makeText(Home.this, R.string.could_not_export_database, Toast.LENGTH_LONG).show();
                 }
-            }
-        }.execute();
+            });
+        });
     }
 
     public void restoreDatabase(MenuItem myitem) {
@@ -3446,32 +3432,27 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
                 date.set(Calendar.MINUTE, 0);
                 date.set(Calendar.SECOND, 0);
                 date.set(Calendar.MILLISECOND, 0);
-                new AsyncTask<Void, Void, String>() {
-                    @Override
-                    protected String doInBackground(Void... params) {
-                        int permissionCheck = ContextCompat.checkSelfPermission(Home.this,
-                                Manifest.permission.READ_EXTERNAL_STORAGE);
-                        if (permissionCheck != PackageManager.PERMISSION_GRANTED) {
-                            ActivityCompat.requestPermissions(Home.this,
-                                    new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
-                                    0);
-                            return null;
-                        } else {
-                            return DatabaseUtil.saveCSV(getBaseContext(), date.getTimeInMillis());
-                        }
+                xdrip.executor.execute(() -> {
+                    int permissionCheck = ContextCompat.checkSelfPermission(Home.this,
+                            Manifest.permission.READ_EXTERNAL_STORAGE);
+                    final String filename;
+                    if (permissionCheck != PackageManager.PERMISSION_GRANTED) {
+                        ActivityCompat.requestPermissions(Home.this,
+                                new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
+                                0);
+                        filename = null;
+                    } else {
+                        filename = DatabaseUtil.saveCSV(getBaseContext(), date.getTimeInMillis());
                     }
-
-                    @Override
-                    protected void onPostExecute(String filename) {
-                        super.onPostExecute(filename);
+                    new Handler(Looper.getMainLooper()).post(() -> {
                         if (filename != null) {
                             Pref.setLong("sidiary_last_exportdate", System.currentTimeMillis());
                             snackBar(R.string.share, getString(R.string.exported_to) + filename, makeSnackBarUriLauncher(Uri.fromFile(new File(filename)), getString(R.string.share_database)), Home.this);
                         } else {
                             Toast.makeText(Home.this, gs(R.string.could_not_export_csv_), Toast.LENGTH_LONG).show();
                         }
-                    }
-                }.execute();
+                    });
+                });
             }
         });
         datePickerFragment.show(getFragmentManager(), "DatePicker");

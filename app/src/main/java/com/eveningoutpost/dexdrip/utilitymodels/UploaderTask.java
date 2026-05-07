@@ -1,7 +1,5 @@
 package com.eveningoutpost.dexdrip.utilitymodels;
 
-import android.os.AsyncTask;
-
 import com.eveningoutpost.dexdrip.influxdb.InfluxDBUploader;
 import com.eveningoutpost.dexdrip.models.BgReading;
 import com.eveningoutpost.dexdrip.models.BloodTest;
@@ -25,14 +23,15 @@ import java.util.List;
 // TODO unify treatment handling
 
 
-public class UploaderTask extends AsyncTask<String, Void, Void> {
+public class UploaderTask implements Runnable {
     public static Exception exception;
     private static final String TAG = UploaderTask.class.getSimpleName();
     public static final String BACKFILLING_BOOSTER = "backfilling-nightscout";
     private static final boolean retry_timer = false;
 
 
-    public Void doInBackground(String... urls) {
+    @Override
+    public void run() {
         try {
             Log.d(TAG, "UploaderTask doInBackground called");
             final List<Long> circuits = new ArrayList<>();
@@ -203,9 +202,7 @@ public class UploaderTask extends AsyncTask<String, Void, Void> {
         } catch (Exception e) {
             Log.e(TAG, "caught exception", e);
             exception = e;
-            return null;
         }
-        return null;
     }
 
 }

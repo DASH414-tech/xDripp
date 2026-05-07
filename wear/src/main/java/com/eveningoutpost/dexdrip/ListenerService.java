@@ -16,7 +16,6 @@ import android.content.res.Resources;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
-import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -228,9 +227,10 @@ public class ListenerService extends WearableListenerService implements GoogleAp
     //@Getter
     public static volatile String apkBytesVersion = "";
 
-    public class DataRequester extends AsyncTask<Void, Void, Void> {
+    public class DataRequester implements Runnable {
         final String path;
         final byte[] payload;
+        volatile boolean running = false;
 
         DataRequester(Context context, String thispath, byte[] thispayload) {
             path = thispath;
@@ -242,7 +242,16 @@ public class ListenerService extends WearableListenerService implements GoogleAp
         }
 
         @Override
-        protected Void doInBackground(Void... params) {
+        public void run() {
+            running = true;
+            try {
+                doInBackground();
+            } finally {
+                running = false;
+            }
+        }
+
+        private void doInBackground() {
             final PowerManager.WakeLock wl = JoH.getWakeLock(getApplicationContext(), "data-requestor-background", 120000);
             try {
                 // force reconnection if it is not present
@@ -257,9 +266,9 @@ public class ListenerService extends WearableListenerService implements GoogleAp
                 boolean showSteps = sharedPrefs.getBoolean("showSteps", false);
                 Log.d(TAG, "doInBackground enter enable_wearG5=" + enable_wearG5 + " force_wearG5=" + force_wearG5 + " node_wearG5=" + node_wearG5);//KS
 
-                if (isCancelled()) {
+                if (false) {
                     Log.d(TAG, "doInBackground CANCELLED programmatically");
-                    return null;
+                    return;
                 }
 
                 if (googleApiClient != null) {
@@ -426,7 +435,6 @@ public class ListenerService extends WearableListenerService implements GoogleAp
                         restartMeasurement();//restart measurements on new day
                     }
                 }
-                return null;
             } finally {
                 JoH.releaseWakeLock(wl);
             }
@@ -435,19 +443,13 @@ public class ListenerService extends WearableListenerService implements GoogleAp
         private boolean runBenchmarkTest(Node node, String pathdesc, String path, byte[] payload, boolean bDuplicateTest) {
             if (mAsyncBenchmarkTester != null) {
                 Log.d(TAG, "Benchmark: runAsyncBenchmarkTester mAsyncBenchmarkTester != null lastRequest:" + JoH.dateTimeText(lastRequest));
-                if (mAsyncBenchmarkTester.getStatus() != AsyncTask.Status.FINISHED) {
+                if (mAsyncBenchmarkTester.running) {
                     Log.d(TAG, "Benchmark: mAsyncBenchmarkTester let process complete, do not start new process.");
-                    //mAsyncBenchmarkTester.cancel(true);
                 }
-                //mAsyncBenchmarkTester = null;
             } else {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-                    Log.d(TAG, "Benchmark: runAsyncBenchmarkTester SDK < M call execute lastRequest:" + JoH.dateTimeText(lastRequest));
-                    mAsyncBenchmarkTester = (AsyncBenchmarkTester) new AsyncBenchmarkTester(Home.getAppContext(), node, pathdesc, path, payload, bDuplicateTest).execute();
-                } else {
-                    Log.d(TAG, "Benchmark: runAsyncBenchmarkTester SDK >= M call executeOnExecutor lastRequest:" + JoH.dateTimeText(lastRequest));
-                    mAsyncBenchmarkTester = (AsyncBenchmarkTester) new AsyncBenchmarkTester(Home.getAppContext(), node, pathdesc, path, payload, bDuplicateTest).executeOnExecutor(xdrip.executor);
-                }
+                Log.d(TAG, "Benchmark: runAsyncBenchmarkTester call execute lastRequest:" + JoH.dateTimeText(lastRequest));
+                mAsyncBenchmarkTester = new AsyncBenchmarkTester(Home.getAppContext(), node, pathdesc, path, payload, bDuplicateTest);
+                xdrip.executor.execute(mAsyncBenchmarkTester);
             }
             return false;
         }
@@ -493,22 +495,19 @@ public class ListenerService extends WearableListenerService implements GoogleAp
             //******************************************************************************
         }
 
-        @Override
-        protected void onCancelled() {
-            Log.d(TAG, "DataRequester AsyncTask doInBackground was cancelled");
-        }
     }
 
 
     //******************************************************************************
     // Run Test in background
     //******************************************************************************
-    public class AsyncBenchmarkTester extends AsyncTask<Void, Void, Void> {
+    public class AsyncBenchmarkTester implements Runnable {
         final Node node;
         final String pathdesc;
         final String path;
         final byte[] payload;
         final boolean bDuplicate;
+        volatile boolean running = false;
 
         AsyncBenchmarkTester(Context context, Node thisnode, String thispathdesc, String thispath, byte[] thispayload, boolean thisbduplicate) {
             node = thisnode;
@@ -520,7 +519,16 @@ public class ListenerService extends WearableListenerService implements GoogleAp
         }
 
         @Override
-        protected Void doInBackground(Void... params) {
+        public void run() {
+            running = true;
+            try {
+                doInBackground();
+            } finally {
+                running = false;
+            }
+        }
+
+        private void doInBackground() {
             if (payload != null) {
                 byte[] payloadTest;
 
@@ -551,8 +559,6 @@ public class ListenerService extends WearableListenerService implements GoogleAp
                     }
                 });
                 */
-            }
-            return null;
         }
 
         private void sendMessagePayloadTest(Node node, String pathdesc, String path, byte[] payload) {
@@ -879,20 +885,13 @@ public class ListenerService extends WearableListenerService implements GoogleAp
         if (path == null) return;
         if (mDataRequester != null) {
             Log.d(TAG, "sendData DataRequester != null lastRequest:" + JoH.dateTimeText(lastRequest));
-            if (mDataRequester.getStatus() != AsyncTask.Status.FINISHED) {
+            if (mDataRequester.running) {
                 Log.d(TAG, "sendData Should be canceled?  Let run 'til finished.");
-                //mDataRequester.cancel(true);
             }
-            //mDataRequester = null;
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            Log.d(TAG, "sendData SDK < M call execute lastRequest:" + JoH.dateTimeText(lastRequest));
-            mDataRequester = (DataRequester) new DataRequester(this, path, payload).execute();
-        } else {
-            Log.d(TAG, "sendData SDK >= M call executeOnExecutor lastRequest:" + JoH.dateTimeText(lastRequest));
-            // TODO xdrip executor
-            mDataRequester = (DataRequester) new DataRequester(this, path, payload).executeOnExecutor(xdrip.executor);
-        }
+        Log.d(TAG, "sendData call executeOnExecutor lastRequest:" + JoH.dateTimeText(lastRequest));
+        mDataRequester = new DataRequester(this, path, payload);
+        xdrip.executor.execute(mDataRequester);
     }
 
     private void googleApiConnect() {

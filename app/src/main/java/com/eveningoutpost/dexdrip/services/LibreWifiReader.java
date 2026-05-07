@@ -1,7 +1,6 @@
 package com.eveningoutpost.dexdrip.services;
 
 import android.content.Context;
-import android.os.AsyncTask;
 import android.os.PowerManager;
 import android.util.Base64;
 
@@ -47,7 +46,7 @@ import java.util.Map;
 // Important note, this class is based on the fact that android will always run it one thread, which means it does not
 // need synchronization
 
-public class LibreWifiReader extends AsyncTask<String, Void, Void> {
+public class LibreWifiReader implements Runnable {
 
     private final static String TAG = LibreWifiReader.class.getSimpleName();
 
@@ -455,18 +454,17 @@ public class LibreWifiReader extends AsyncTask<String, Void, Void> {
         return (sensor_period - gapTime) + 2000;
     }
 
-    public Void doInBackground(String... urls) {
+    @Override
+    public void run() {
         final PowerManager.WakeLock wl = JoH.getWakeLock("LibreWifiReader", 120000);
-        Log.e(TAG, "doInBackground called");
+        Log.e(TAG, "run called");
         try {
             synchronized (LibreWifiReader.class) {
                 readData();
             }
         } finally {
             JoH.releaseWakeLock(wl);
-            // Log.d(TAG, "wakelock released " + lockCounter);
         }
-        return null;
     }
 
     private void readData() {

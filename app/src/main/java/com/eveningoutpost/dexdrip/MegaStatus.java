@@ -80,6 +80,7 @@ import com.github.amlcurran.showcaseview.ShowcaseView;
 import com.github.amlcurran.showcaseview.targets.ViewTarget;
 import com.google.android.gms.wearable.DataMap;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -89,7 +90,7 @@ import lombok.val;
 public class MegaStatus extends FloatingLocaleActivityWithScreenshot {
 
 
-    private static Activity mActivity;
+    private static WeakReference<Activity> mActivity;
     private SectionsPagerAdapter mSectionsPagerAdapter;
 
     private static final String menu_name = "Mega Status";
@@ -253,7 +254,7 @@ public class MegaStatus extends FloatingLocaleActivityWithScreenshot {
                 la.addRows(MedtrumCollectionService.megaStatus());
                 break;
             case IP_COLLECTOR:
-                la.addRows(WifiCollectionService.megaStatus(mActivity));
+                la.addRows(WifiCollectionService.megaStatus(mActivity != null ? mActivity.get() : null));
                 break;
             case XDRIP_PLUS_SYNC:
                 la.addRows(DoNothingService.megaStatus());
@@ -307,7 +308,7 @@ public class MegaStatus extends FloatingLocaleActivityWithScreenshot {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        mActivity = this;
+        mActivity = new WeakReference<>(this);
         setContentView(R.layout.activity_mega_status);
         JoH.fixActionBar(this);
 
@@ -445,7 +446,7 @@ public class MegaStatus extends FloatingLocaleActivityWithScreenshot {
 
     @Override
     protected void onResume() {
-        mActivity = this;
+        mActivity = new WeakReference<>(this);
         super.onResume();
 
         activityVisible = true;

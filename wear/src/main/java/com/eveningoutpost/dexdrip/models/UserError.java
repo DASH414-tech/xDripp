@@ -1,12 +1,12 @@
 package com.eveningoutpost.dexdrip.models;
 
-import android.os.AsyncTask;
 import android.provider.BaseColumns;
 
 import com.activeandroid.annotation.Column;
 import com.activeandroid.annotation.Table;
 import com.activeandroid.query.Select;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
+import com.eveningoutpost.dexdrip.xdrip;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.annotations.Expose;
@@ -92,7 +92,11 @@ public class UserError extends PlusModel {
 
 
     public static void cleanup() {
-       new Cleanup().execute(deletable());
+        final List<UserError> toDelete = deletable();
+        xdrip.executor.execute(() -> {
+            try { for (UserError item : toDelete) item.delete(); }
+            catch (Exception e) { android.util.Log.e(TAG, "Got exception in cleanup: " + e); }
+        });
     }
 
     public static void cleanup(long timestamp) {
@@ -103,7 +107,11 @@ public class UserError extends PlusModel {
                 .orderBy("timestamp desc")
                 .execute();
         if (userErrors != null) Log.d(TAG, "cleanup UserError size=" + userErrors.size());
-        new Cleanup().execute(userErrors);
+        final List<UserError> toDelete = userErrors;
+        xdrip.executor.execute(() -> {
+            try { for (UserError item : toDelete) item.delete(); }
+            catch (Exception e) { android.util.Log.e(TAG, "Got exception in cleanup: " + e); }
+        });
     }
 
     public static List<UserError> all() {
@@ -192,21 +200,6 @@ public class UserError extends PlusModel {
         } catch (Exception e) {
             Log.e(TAG,"getForTimestamp() Got exception on Select : "+e.toString());
             return null;
-        }
-    }
-
-    private static class Cleanup extends AsyncTask<List<UserError>, Integer, Boolean> {
-        @Override
-        protected Boolean doInBackground(List<UserError>... errors) {
-            try {
-                for(UserError userError : errors[0]) {
-                    userError.delete();
-                    //userError.save();
-                }
-                return true;
-            } catch(Exception e) {
-                return false;
-            }
         }
     }
 
